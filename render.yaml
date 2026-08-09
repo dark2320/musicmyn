@@ -1,0 +1,32 @@
+# Render Blueprint - https://render.com/docs/blueprint-spec
+#
+# Bu dosya depoda duruyorsa Render "New > Blueprint" akisinda servisi kendisi
+# kurar; elle ayar girmene gerek kalmaz.
+#
+# Notlar:
+#  - Bagimlilik yok, bu yuzden buildCommand bos birakildi (npm install bile gereksiz).
+#  - PORT'u Render kendisi enjekte eder; server.js zaten process.env.PORT okuyor.
+#  - HOST=0.0.0.0 sart: 127.0.0.1'e baglanan bir surec konteyner disindan gorunmez.
+#  - Ucretsiz plan 15 dk trafik almazsa uyur; ilk istek ~30 sn surer, sonra normal.
+#  - Ucretsiz planda kalici disk yok: .data/leaderboard.json her yeniden
+#    dagitimda/uykudan uyanmada sifirlanabilir. Skorlarin kalici olmasi
+#    gerekiyorsa plani "starter"a cikarip disk eklemek gerekir.
+services:
+  - type: web
+    name: musicmyn
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: ''
+    startCommand: node server.js
+    healthCheckPath: /api/ping
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: '22'
+      # Istege bagli: burada bir Client ID verirsen arkadaslarin kendi ID'sini
+      # girmek zorunda kalmaz. Bos birakilirsa herkes Ayarlar'dan kendi Spotify
+      # Client ID'sini girer (varsayilan, secilen davranis bu).
+      # - key: SPOTIFY_CLIENT_ID
+      #   value: ''

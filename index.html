@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Musicmyn - sarkiyi kac saniyede taniyabilirsin?">
+<title>Musicmyn</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A7%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles/main.css">
+</head>
+<body>
+  <!-- Sarki acildiginda albüm kapaginin bulanik hali buraya yumusakca gecer. -->
+  <div id="art-bg" class="art-bg" aria-hidden="true">
+    <div class="art-bg-img"></div>
+    <div class="art-bg-veil"></div>
+  </div>
+
+  <div id="app" class="app"></div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <noscript>
+    <p style="padding:2rem;color:#fff;font-family:system-ui">Musicmyn calismak icin JavaScript gerektiriyor.</p>
+  </noscript>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

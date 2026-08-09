@@ -1,0 +1,1113 @@
+﻿/* ============================================================================
+   Musicmyn — tasarim sistemi
+
+   Yon: "editoryal enstruman". Bu bir dinleme testi; arayuz iyi yapilmis bir ses
+   cihazi gibi durmali. Isi tipografi ve bosluk yapar; renk dekorasyon degil
+   SINYALDIR. Tek vurgu rengi (turuncu) yalnizca sesle ilgili ogelerde kullanilir
+   - dalga formunun duyulan kismi, ilerleme halkasi, calma durumu. Birincil
+   eylem duz beyaz dolgudur. Gradyan, parilti ve dekoratif hareket yoktur.
+   ========================================================================= */
+
+:root {
+  /* --- notr karanlik rampa (mavi/mor tonu YOK, gercek gri) --- */
+  --bg:     #08080A;
+  --s1:     #0E0E11;
+  --s2:     #141419;
+  --s3:     #1C1C22;
+  --line:   rgba(255, 255, 255, .075);
+  --line-2: rgba(255, 255, 255, .14);
+  --line-3: rgba(255, 255, 255, .22);
+
+  /* Kontrast olculdu: --fg-2 ≈ 9.0:1, --fg-3 ≈ 5.6:1 (arkaplana karsi).
+     Onceki degerler 3.3:1 idi ve WCAG AA'nin 4.5:1 esigini geciyordu. */
+  --fg:   #ECECEF;
+  --fg-2: #ADADB8;
+  --fg-3: #8A8A95;
+
+  /* --- tek sinyal rengi --- */
+  --acc:     #FF5A1F;
+  --acc-fg:  #FFF3ED;
+  --acc-dim: rgba(255, 90, 31, .13);
+
+  --ok:  #4CC38A;
+  --bad: #E5484D;
+
+  /* --- 4px izgara --- */
+  --sp1: 4px;  --sp2: 8px;  --sp3: 12px; --sp4: 16px;
+  --sp5: 24px; --sp6: 32px; --sp7: 48px; --sp8: 64px;
+
+  /* --- yalnizca uc yaricap --- */
+  --r1: 6px; --r2: 10px; --r3: 16px; --rf: 999px;
+
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
+          Inter, system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+
+  /* Yedi basamakli tip olcegi. Yarim piksel yok: 13.5/11.5/10.5 gibi degerler
+     "olcek" degil "gozume iyi gelene kadar ittim" demektir. */
+  --t1: 11px;   /* etiket, ust bilgi */
+  --t2: 12px;   /* ikincil */
+  --t3: 13px;   /* govde kucuk */
+  --t4: 15px;   /* govde */
+  --t5: 18px;   /* ara baslik */
+  --t6: 24px;   /* baslik */
+  --t7: 34px;   /* gosterge */
+  --t8: 44px;   /* kahraman */
+
+  /* Bolum ritmi - tek bir deger, her yerde ayni. */
+  --gap-section: 24px;
+
+  /* --- hareket --- */
+  --e:     cubic-bezier(.2, 0, 0, 1);
+  --e-out: cubic-bezier(.16, 1, .3, 1);
+  --t-fast: 120ms;
+  --t:      180ms;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+::selection { background: var(--acc); color: #120602; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: var(--t4);
+  line-height: 1.5;
+  letter-spacing: -.006em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+}
+body { position: relative; overflow-x: hidden; }
+
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; border: none; background: none; padding: 0; }
+button:disabled { cursor: not-allowed; opacity: .4; }
+a { color: inherit; text-decoration: none; }
+
+/* Odak halkasi: klavye kullanicisi icin acik, fare kullanicisi icin gorunmez. */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  border-radius: var(--r1);
+}
+
+/* Sayilar her yerde tabular - okurken zipla olmasin. */
+.cliplen, .statbox .v, .distrow, .lbs, .lbr, .rsn, .stotal .n, .runtally .n,
+.rankscore, .rankbest .v, .runrow .rres, .wave-tick, .guess .n, .codebox {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* ===========================================================================
+   Albüm kapagi arkaplani
+   ======================================================================== */
+
+.art-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+
+.art-bg-img {
+  position: absolute;
+  inset: -14%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(72px) saturate(1.35) brightness(.7);
+  transform: scale(1.2);
+  opacity: 0;
+  transition: opacity 1.4s var(--e-out), filter 1.4s var(--e-out);
+}
+
+.art-bg-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  background: linear-gradient(180deg,
+    rgba(8, 8, 10, .52) 0%, rgba(8, 8, 10, .72) 42%, rgba(8, 8, 10, .93) 100%);
+  backdrop-filter: blur(12px) saturate(1.05);
+  -webkit-backdrop-filter: blur(12px) saturate(1.05);
+}
+
+.art-bg.on .art-bg-img { opacity: .5; }
+.art-bg.on .art-bg-veil { opacity: 1; }
+.art-bg.on.lose .art-bg-img { opacity: .22; filter: blur(80px) saturate(.2) brightness(.5); }
+
+/* ===========================================================================
+   Kabuk
+   ======================================================================== */
+
+.app {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: var(--sp5) var(--sp4) var(--sp7);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  animation: enter 280ms var(--e-out);
+}
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* --------------------------------- topbar -------------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  margin-bottom: var(--sp5);
+  min-height: 36px;
+}
+.topbar .grow { flex: 1; min-width: 0; }
+.topbar h2 {
+  margin: 0;
+  font-size: var(--t4);
+  font-weight: 600;
+  letter-spacing: -.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Tek satirda kalmali: goz dugmesi eklendiginde "· onizleme" alt satira
+   dusuyor ve satir basinda yalniz bir ayrac kaliyordu. */
+.topbar .sub {
+  font-size: var(--t2);
+  color: var(--fg-3);
+  margin-top: 1px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp2);
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.topbar .sub > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .sub > span.faint { flex: none; }
+
+/* Gizli ilerlemeyi acan goz dugmesi - gorsel olarak kucuk, dokunma alani 44px. */
+.eyebtn {
+  position: relative;
+  width: 24px; height: 24px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--r1);
+  color: var(--fg-3);
+  transition: color var(--t-fast) var(--e), background var(--t-fast) var(--e);
+}
+.eyebtn:hover { color: var(--fg); background: var(--s2); }
+
+.iconbtn {
+  position: relative;
+  width: 36px; height: 36px;
+  display: grid; place-items: center;
+  border-radius: var(--r1);
+  color: var(--fg-2);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background var(--t-fast) var(--e), color var(--t-fast) var(--e), border-color var(--t-fast) var(--e);
+  flex: none;
+}
+.iconbtn:hover { background: var(--s2); color: var(--fg); border-color: var(--line); }
+.iconbtn:active { background: var(--s3); }
+
+/* Dokunma hedefi genisletme.
+   Gorsel boyutu buyutmeden tiklanabilir alani 44px'e cikarir - WCAG 2.5.5 ve
+   Apple/Material asgari degeri. Ikonlar 34-20px'ti ve parmakla iskalaniyordu. */
+.iconbtn::after, .eyebtn::after, .search-clear::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 44px; height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.runtally {
+  display: flex; align-items: baseline; gap: 3px;
+  font-family: var(--mono);
+  padding: 3px 8px;
+  border-radius: var(--r1);
+  background: var(--acc-dim);
+  border: 1px solid rgba(255, 90, 31, .24);
+  flex: none;
+}
+.runtally .n { font-size: var(--t2); font-weight: 600; color: var(--acc); }
+.runtally .u { font-size: var(--t1); color: var(--fg-3); }
+
+/* --------------------------------- marka --------------------------------- */
+
+.brand { padding: var(--sp6) 0 var(--sp5); }
+.brand h1 {
+  margin: 0;
+  font-size: clamp(var(--t7), 9vw, var(--t8));
+  font-weight: 700;
+  letter-spacing: -.045em;
+  line-height: 1;
+  color: var(--fg);
+}
+/* Tek vurgu: plak etiketi gibi kucuk bir nokta. Gradyan yazi yok. */
+.brand h1 .dot {
+  display: inline-block;
+  width: .19em; height: .19em;
+  border-radius: 50%;
+  background: var(--acc);
+  margin-left: .12em;
+  vertical-align: baseline;
+}
+.brand .tagline {
+  margin-top: var(--sp3);
+  color: var(--fg-2);
+  font-size: var(--t4);
+  max-width: 34ch;
+}
+
+/* ===========================================================================
+   Kartlar
+   ======================================================================== */
+
+/* Cerceve ve yaricap KAPSAYICIDA; ogeler yalnizca ayirici cizgi tasiyor.
+   Onceki surumde her kart kendi cercevesini tasiyip -1px margin ve z-index
+   ile ustuste bindiriliyordu - hover'da ortadaki kartin koseleri bozuluyordu. */
+.cards {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  overflow: hidden;
+  background: var(--s1);
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: var(--sp3);
+  width: 100%;
+  padding: var(--sp3);
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  transition: background var(--t-fast) var(--e);
+  position: relative;
+}
+.cards .card:last-child { border-bottom: none; }
+.card:hover { background: var(--s2); }
+.card:active { background: var(--s3); }
+.card.disabled { opacity: .4; pointer-events: none; }
+
+.card .ico {
+  width: 38px; height: 38px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--r1);
+  background: var(--s3);
+  color: var(--fg-2);
+  border: 1px solid var(--line);
+}
+.card .ico.spotify { color: #1ED760; }
+.card .ico.sc { color: #FF7700; }
+.card .ico.personal { color: var(--acc); background: var(--acc-dim); border-color: rgba(255, 90, 31, .2); }
+.card .ico.mono {
+  font-family: var(--mono);
+  font-size: var(--t2);
+  font-weight: 600;
+  color: var(--fg-3);
+  letter-spacing: 0;
+}
+.card:hover .ico { color: var(--fg); }
+.card:hover .ico.mono { color: var(--fg-2); }
+
+.card .thumb {
+  width: 38px; height: 38px; flex: none;
+  border-radius: var(--r1); object-fit: cover;
+  background: var(--s3);
+}
+.card .thumb.round { border-radius: 50%; }
+
+.card .body { flex: 1; min-width: 0; }
+.card .title {
+  font-weight: 500;
+  font-size: var(--t4);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.card .desc {
+  font-size: var(--t2);
+  color: var(--fg-3);
+  margin-top: 2px;
+  line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card .chev { color: var(--fg-3); flex: none; opacity: .6; transition: opacity var(--t-fast), transform var(--t-fast) var(--e); }
+.card:hover .chev { opacity: 1; transform: translateX(2px); }
+.card.compact { padding: var(--sp2) var(--sp3); border-radius: var(--r2); }
+
+/* ===========================================================================
+   Dugmeler
+   ======================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp2);
+  padding: 0 var(--sp4);
+  height: 42px;
+  border-radius: var(--r2);
+  font-weight: 500;
+  font-size: var(--t4);
+  background: var(--s2);
+  border: 1px solid var(--line-2);
+  color: var(--fg);
+  transition: background var(--t-fast) var(--e), border-color var(--t-fast) var(--e), transform 90ms var(--e);
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--s3); border-color: var(--line-3); }
+.btn:active:not(:disabled) { transform: scale(.985); }
+
+/* Birincil eylem: duz beyaz. Gradyan/parilti yok - en yuksek kontrast zaten
+   en guclu vurgudur. */
+.btn.primary { background: var(--fg); color: #0A0A0C; border-color: transparent; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: #fff; }
+
+.btn.spotify { background: #1ED760; color: #06210F; border-color: transparent; font-weight: 600; }
+.btn.spotify:hover:not(:disabled) { background: #24EE6C; }
+
+.btn.ghost { background: transparent; border-color: var(--line); color: var(--fg-2); }
+.btn.ghost:hover:not(:disabled) { background: var(--s1); color: var(--fg); border-color: var(--line-2); }
+
+.btn.danger { color: var(--bad); border-color: rgba(229, 72, 77, .28); background: transparent; }
+.btn.danger:hover:not(:disabled) { background: rgba(229, 72, 77, .08); border-color: rgba(229, 72, 77, .45); }
+
+.btn.block { width: 100%; }
+.btn.sm { height: 34px; font-size: var(--t3); padding: 0 var(--sp3); }
+
+.row { display: flex; gap: var(--sp2); }
+.row > .btn { flex: 1; }
+
+/* -------------------------------- segment -------------------------------- */
+
+.seg {
+  display: flex;
+  background: var(--s1);
+  padding: 3px;
+  border-radius: var(--r2);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.seg button {
+  flex: 1;
+  height: 36px;
+  /* Ic yaricap = dis yaricap (10) - ic bosluk (3). Optik ic ice gecme. */
+  border-radius: 7px;
+  font-size: var(--t3);
+  font-weight: 500;
+  color: var(--fg-3);
+  transition: color var(--t-fast) var(--e), background var(--t-fast) var(--e);
+}
+.seg button { position: relative; }
+.seg button::after {
+  content: ''; position: absolute; top: 50%; left: 0; right: 0;
+  height: 44px; transform: translateY(-50%);
+}
+.seg button:hover { color: var(--fg-2); }
+.seg button.on { background: var(--s3); color: var(--fg); }
+
+/* ----------------------------- secim kartlari ---------------------------- */
+
+.opts { display: flex; flex-direction: column; gap: var(--sp1); }
+.opt {
+  display: flex; gap: var(--sp3); align-items: flex-start;
+  padding: var(--sp3);
+  border-radius: var(--r2);
+  border: 1px solid var(--line);
+  background: var(--s1);
+  text-align: left;
+  transition: background var(--t-fast) var(--e), border-color var(--t-fast) var(--e);
+}
+.opt:hover { background: var(--s2); border-color: var(--line-2); }
+.opt.on { border-color: var(--line-3); background: var(--s2); }
+.opt .dot {
+  width: 16px; height: 16px; border-radius: 50%; flex: none; margin-top: 2px;
+  border: 1.5px solid var(--line-3);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+.opt.on .dot { border-color: var(--acc); box-shadow: inset 0 0 0 4px var(--acc); }
+.opt .t { font-weight: 500; font-size: var(--t4); }
+.opt .d { font-size: var(--t2); color: var(--fg-3); margin-top: 3px; line-height: 1.45; }
+
+/* -------------------------------- etiketler ------------------------------- */
+
+.label {
+  font-size: var(--t1);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--fg-3);
+  margin: var(--sp5) 0 var(--sp2);
+}
+.label:first-child { margin-top: 0; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--rf);
+  font-size: var(--t2);
+  font-weight: 500;
+  background: var(--s2);
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+}
+.pill.ok { color: var(--ok); border-color: rgba(76, 195, 138, .28); background: rgba(76, 195, 138, .08); }
+.pill.accent { color: var(--acc); border-color: rgba(255, 90, 31, .28); background: var(--acc-dim); }
+.pill.warn { color: #E3B341; border-color: rgba(227, 179, 65, .28); background: rgba(227, 179, 65, .08); }
+
+/* ===========================================================================
+   Oyun — dalga formu
+   ======================================================================== */
+
+/* Bolum araliklari tek degerden gelir; onceden 32/24/15/12 diye savruluyordu.
+   Istisnalar acikca yazili: etiket kendi listesine yapisik durmali, topbar
+   ve spacer kendi bosluklarini yonetir. */
+.screen > * + * { margin-top: var(--gap-section); }
+.screen > .topbar { margin-bottom: 0; }
+.screen > .label { margin-top: var(--sp5); margin-bottom: var(--sp2); }
+.screen > .label + * { margin-top: 0; }
+.screen > .spacer { margin-top: 0; }
+.screen > .footnote { margin-top: var(--sp5); }
+
+.stagewrap { display: flex; flex-direction: column; gap: var(--sp5); }
+
+.wave {
+  position: relative;
+  /* Tick etiketleri artik akista: sihirli margin-bottom yok. */
+  padding-bottom: 22px;
+  height: 142px;
+}
+
+.wave-bars {
+  position: absolute;
+  left: 0; right: 0; top: 0; bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.wave-bars i {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 1px;
+  /* Icerik kontrolden sonuk kalmasin diye duyulmamis cubuklar da okunur. */
+  background: rgba(255, 255, 255, .2);
+  transition: background var(--t) var(--e);
+}
+
+/* Duyulan kisim: tam genislikte ikinci bir katman, clip-path ile kirpiliyor. */
+.wave-heard {
+  position: absolute;
+  left: 0; right: 0; top: 0; bottom: 22px;
+  transition: clip-path 260ms var(--e);
+  will-change: clip-path;
+}
+.wave-heard .wave-bars { bottom: 0; }
+.wave-heard .wave-bars i { background: var(--acc); }
+
+/* Asama sinirlari - ince dikey cizgiler. */
+.wave-marks { position: absolute; left: 0; right: 0; top: 0; bottom: 22px; pointer-events: none; }
+.wave-marks i {
+  position: absolute; top: 8%; bottom: 8%; width: 1px;
+  background: rgba(255, 255, 255, .1);
+}
+
+/* Okuma kafasi: duyulanin bittigi yer. */
+.wave-head {
+  position: absolute; top: 0; bottom: 22px; width: 1px;
+  background: var(--acc);
+  transition: left 260ms var(--e);
+}
+
+/* Calarken soldan duyulan noktaya suzulen tarama cizgisi - tek ilerleme dili. */
+.wave-scan {
+  position: absolute; top: 0; bottom: 22px; left: 0; width: 1px;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 0 8px rgba(255, 255, 255, .5);
+}
+
+.wave-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; }
+.wave-tick {
+  position: absolute;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: var(--t1);
+  color: var(--fg-3);
+  white-space: nowrap;
+  transition: color var(--t) var(--e);
+}
+.wave-tick:first-child { transform: none; }
+.wave-tick:last-child { transform: translateX(-100%); }
+.wave-tick.done { color: var(--fg-2); }
+.wave-tick.cur { color: var(--acc); font-weight: 600; }
+
+/* ------------------------------ cal dugmesi ------------------------------ */
+
+.playzone {
+  display: flex;
+  align-items: center;
+  gap: var(--sp4);
+}
+
+/* Kontrol, icerikten daha yuksek sesle konusmasin: 60px saf beyaz daire
+   ekrandaki en parlak nesneydi ve hiyerarsiyi ters ceviriyordu. Artik
+   52px, notr yuzey + hairline; vurgu simgede ve hover'da. */
+.playbtn {
+  width: 52px; height: 52px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--s3);
+  border: 1px solid var(--line-3);
+  color: var(--fg);
+  position: relative;
+  flex: none;
+  transition: background var(--t-fast) var(--e), border-color var(--t-fast) var(--e), transform 90ms var(--e);
+}
+.playbtn:hover:not(:disabled) { background: var(--fg); border-color: transparent; color: #0A0A0C; }
+.playbtn:active:not(:disabled) { transform: scale(.96); }
+.playbtn.playing { background: var(--acc); border-color: transparent; color: #1A0A02; }
+.playbtn svg { margin-left: 2px; }
+.playbtn.playing svg { margin-left: 0; }
+
+.readout { display: flex; flex-direction: column; gap: 1px; }
+.cliplen {
+  font-family: var(--mono);
+  font-size: var(--t6);
+  font-weight: 500;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+}
+.cliphint { font-size: var(--t2); color: var(--fg-3); }
+
+/* ------------------------------ tahmin satiri ---------------------------- */
+
+/* Bos yuvalar 40px'ti; ilk acilista ekranin ucte biri tire dolu bos form
+   satirlariydi. 30px + sonuk gosterim, "kac hakkin kaldi" bilgisini
+   koruyup gorsel agirligi neredeyse yariya indiriyor. */
+.guesses {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  overflow: hidden;
+  background: var(--s1);
+}
+.guess {
+  display: flex; align-items: center; gap: var(--sp3);
+  padding: 0 var(--sp3);
+  min-height: 30px;
+  font-size: var(--t3);
+  border-bottom: 1px solid var(--line);
+  transition: min-height var(--t) var(--e);
+}
+.guess:not(.empty) { min-height: 38px; }
+.guess:last-child { border-bottom: none; }
+.guess .n {
+  color: var(--fg-3); font-size: var(--t1); width: 12px; flex: none;
+  font-family: var(--mono);
+}
+.guess .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guess .txt em { font-style: normal; color: var(--fg-3); }
+.guess .mark { flex: none; display: grid; place-items: center; }
+
+.guess.empty .txt { color: var(--fg-3); }
+.guess.skip { color: var(--fg-3); }
+/* Yanlislar dolgu ile degil, sol kenarda ince bir cizgiyle isaretleniyor. */
+.guess.wrong { box-shadow: inset 2px 0 0 var(--bad); }
+.guess.wrong .mark { color: var(--bad); }
+.guess.correct { box-shadow: inset 2px 0 0 var(--ok); background: rgba(76, 195, 138, .06); }
+.guess.correct .mark { color: var(--ok); }
+.guess:not(.empty) { animation: rowIn 200ms var(--e-out); }
+@keyframes rowIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ===========================================================================
+   Arama
+   ======================================================================== */
+
+.search { position: relative; }
+.search-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 40px 0 var(--sp3);
+  border-radius: var(--r2);
+  background: var(--s1);
+  border: 1px solid var(--line-2);
+  outline: none;
+  font-size: var(--t4);
+  transition: border-color var(--t-fast) var(--e), background var(--t-fast) var(--e);
+}
+.search-input::placeholder { color: var(--fg-3); }
+.search-input:hover { border-color: var(--line-3); }
+.search-input:focus { border-color: var(--fg-2); background: var(--s2); }
+.search-input:disabled { opacity: .45; }
+
+.search-clear {
+  position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: var(--r1); color: var(--fg-3);
+  transition: color var(--t-fast), background var(--t-fast);
+}
+.search-clear:hover { color: var(--fg); background: var(--s3); }
+
+.suggest {
+  position: absolute;
+  left: 0; right: 0; bottom: calc(100% + 6px);
+  background: var(--s2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r2);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .6);
+  overflow: hidden auto;
+  max-height: min(46dvh, 340px);
+  z-index: 40;
+  overscroll-behavior: contain;
+  animation: enter 140ms var(--e-out);
+}
+.suggest.below { bottom: auto; top: calc(100% + 6px); }
+
+.suggest-item {
+  position: relative;
+  display: flex; align-items: center; gap: var(--sp3);
+  width: 100%; padding: var(--sp2) var(--sp3); text-align: left;
+  border-bottom: 1px solid var(--line);
+  transition: background 90ms var(--e);
+}
+.suggest-item:last-of-type { border-bottom: none; }
+.suggest-item.on { background: var(--s3); }
+/* Sol kenar isareti: sihirli negatif margin yerine duz konumlandirma. */
+.suggest-item.on::before {
+  content: '';
+  position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+  background: var(--acc);
+}
+.suggest-item .art { width: 34px; height: 34px; border-radius: var(--r1); flex: none; object-fit: cover; background: var(--s3); }
+.suggest-item .art.ph { display: grid; place-items: center; color: var(--fg-3); }
+.suggest-item .meta { flex: 1; min-width: 0; }
+.suggest-item .st { font-size: var(--t3); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggest-item .sa { font-size: var(--t2); color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggest-item mark { background: transparent; color: var(--acc); font-weight: 600; }
+.suggest-item .sal {
+  font-size: var(--t1); color: var(--fg-3); margin-top: 2px;
+  display: flex; align-items: center; gap: 5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.suggest-item .sal .tag {
+  font-size: var(--t1); text-transform: uppercase; letter-spacing: .07em; font-weight: 600;
+  color: var(--fg-3); border: 1px solid var(--line-2);
+  padding: 0 4px; border-radius: 3px; flex: none;
+}
+
+.suggest-empty { padding: var(--sp4); color: var(--fg-3); font-size: var(--t3); text-align: center; }
+.suggest-hint {
+  padding: 6px var(--sp3); font-size: var(--t1); color: var(--fg-3);
+  border-top: 1px solid var(--line);
+  display: flex; gap: var(--sp3); justify-content: center;
+  position: sticky; bottom: 0; background: var(--s2);
+}
+.suggest-hint kbd {
+  font-family: var(--mono); font-size: var(--t1); padding: 1px 4px;
+  background: var(--s3); border: 1px solid var(--line-2); border-radius: 3px;
+}
+
+/* ===========================================================================
+   Sonuc ekrani
+   ======================================================================== */
+
+.reveal { animation: enter 320ms var(--e-out); }
+
+.glass {
+  background: rgba(255, 255, 255, .035);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid var(--line-2);
+}
+.reveal-panel {
+  border-radius: var(--r3);
+  padding: var(--sp5) var(--sp4);
+  text-align: center;
+}
+
+.reveal .verdict {
+  font-size: var(--t3); font-weight: 600;
+  text-transform: uppercase; letter-spacing: .1em;
+}
+.reveal .verdict.win { color: var(--ok); }
+.reveal .verdict.lose { color: var(--fg-3); }
+.reveal .sub { color: var(--fg-2); font-size: var(--t3); margin-top: var(--sp1); margin-bottom: var(--sp5); }
+
+.reveal .cover-lg {
+  width: min(168px, 44vw); aspect-ratio: 1;
+  border-radius: var(--r2);
+  object-fit: cover;
+  margin: 0 auto var(--sp4);
+  display: block;
+  background: var(--s3);
+  border: 1px solid var(--line);
+}
+.reveal .cover-lg.pop { animation: coverIn 420ms var(--e-out); }
+@keyframes coverIn { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+
+.reveal .song { font-size: var(--t6); font-weight: 600; letter-spacing: -.025em; line-height: 1.25; }
+.reveal .artist { color: var(--fg-2); margin-top: 3px; font-size: var(--t4); }
+.reveal .album { color: var(--fg-3); margin-top: 2px; font-size: var(--t2); }
+.reveal .actions { display: flex; flex-direction: column; gap: var(--sp2); margin-top: var(--sp4); }
+
+/* ------------------------------ puan karti ------------------------------ */
+
+/* Tek sutun, makbuz mantigi: taban → carpanlar → cizgi → toplam. */
+.scorecard {
+  margin-top: var(--sp5);
+  padding-top: var(--sp4);
+  border-top: 1px solid var(--line);
+  text-align: left;
+  max-width: 300px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.srow {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: var(--t2);
+  padding: var(--sp1) 0;
+}
+.srow .sk { color: var(--fg-3); }
+.srow .sv { font-family: var(--mono); color: var(--fg-2); }
+/* Carpanlar semantik renk TASIMAZ: <1 olan bir carpan hata degil, bilgidir.
+   Yalnizca 1'in ustundekiler hafifce one cikar. */
+.srow .sv.up { color: var(--fg); }
+.srow.base .sk, .srow.base .sv { color: var(--fg-2); }
+.srow.total {
+  margin-top: var(--sp2);
+  padding-top: var(--sp2);
+  border-top: 1px solid var(--line-2);
+}
+.srow.total .sk { color: var(--fg); font-weight: 500; }
+.srow.total .sv {
+  color: var(--acc); font-size: var(--t5); font-weight: 600; letter-spacing: -.02em;
+}
+
+/* ------------------------------- run ozeti ------------------------------- */
+
+.runscore { margin: var(--sp4) 0 var(--sp5); }
+.runscore .rsn {
+  font-family: var(--mono); font-size: var(--t8); font-weight: 600;
+  letter-spacing: -.045em; line-height: 1; color: var(--fg);
+}
+.runscore .rsu {
+  font-size: var(--t1); text-transform: uppercase; letter-spacing: .1em;
+  color: var(--fg-3); margin-top: var(--sp1);
+}
+.runscore .rsb { display: flex; flex-wrap: wrap; gap: var(--sp1); justify-content: center; margin-top: var(--sp3); }
+
+.runlist {
+  display: flex; flex-direction: column;
+  margin-top: var(--sp5); text-align: left;
+  max-height: 32dvh; overflow-y: auto; overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+}
+.runrow {
+  display: flex; align-items: center; gap: var(--sp3);
+  padding: var(--sp2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.runrow .rt { width: 30px; height: 30px; border-radius: var(--r1); object-fit: cover; flex: none; background: var(--s3); }
+.runrow .rmeta { flex: 1; min-width: 0; }
+.runrow .rt1 { font-size: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runrow .rt2 { font-size: var(--t2); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runrow .rres { font-family: var(--mono); font-size: var(--t2); flex: none; color: var(--fg-3); }
+.runrow.won .rres { color: var(--ok); }
+.runrow.lost .rres { color: var(--bad); }
+
+/* ===========================================================================
+   Modal
+   ======================================================================== */
+
+.modal-back {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(4, 4, 6, .74);
+  backdrop-filter: blur(4px);
+  display: grid; place-items: center;
+  padding: var(--sp4);
+  animation: fade 140ms ease;
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+.modal {
+  width: min(480px, 100%);
+  max-height: 88dvh;
+  overflow: auto;
+  background: var(--s1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r3);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .7);
+  animation: enter 220ms var(--e-out);
+}
+.modal-head {
+  display: flex; align-items: center; gap: var(--sp2);
+  padding: var(--sp4) var(--sp4) var(--sp3);
+  position: sticky; top: 0; background: var(--s1); z-index: 2;
+  border-bottom: 1px solid var(--line);
+}
+.modal-head h3 { margin: 0; font-size: var(--t4); font-weight: 600; flex: 1; letter-spacing: -.015em; }
+.modal-body { padding: var(--sp4); }
+
+/* ===========================================================================
+   Form ogeleri
+   ======================================================================== */
+
+.field { margin-bottom: var(--sp5); }
+.field > label { display: block; font-size: var(--t3); font-weight: 500; margin-bottom: var(--sp2); }
+.field .help { font-size: var(--t2); color: var(--fg-3); margin-top: var(--sp2); line-height: 1.5; }
+.field input[type=text], .field input[type=url], .field select {
+  width: 100%; height: 40px; padding: 0 var(--sp3);
+  border-radius: var(--r2);
+  background: var(--s2); border: 1px solid var(--line-2);
+  outline: none; font-size: var(--t3);
+  transition: border-color var(--t-fast) var(--e);
+}
+.field input:hover, .field select:hover { border-color: var(--line-3); }
+.field input:focus, .field select:focus { border-color: var(--fg-2); }
+.field select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--fg-3) 50%),
+    linear-gradient(135deg, var(--fg-3) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px; background-repeat: no-repeat;
+  padding-right: 34px;
+}
+.field select option { background: var(--s2); }
+
+/* Gorunur ray 3px kalir ama kontrolun kendisi 28px: 3 piksellik bir seridi
+   parmakla ya da fareyle yakalamak gercek bir sorundu. */
+input[type=range] {
+  width: 100%; height: 28px; appearance: none;
+  background: transparent; outline: none; margin: var(--sp1) 0;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 2px; background: var(--line-2);
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--fg); cursor: pointer; border: none; margin-top: -6.5px;
+}
+input[type=range]::-moz-range-track {
+  height: 3px; border-radius: 2px; background: var(--line-2);
+}
+input[type=range]::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 50%; border: none;
+  background: var(--fg); cursor: pointer;
+}
+
+.switch {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp4);
+  padding: var(--sp3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.switch:last-of-type { border-bottom: none; }
+.switch .sl { font-size: var(--t3); }
+.switch .sd { font-size: var(--t2); color: var(--fg-3); margin-top: 2px; line-height: 1.45; }
+.toggle {
+  width: 40px; height: 24px; border-radius: var(--rf); flex: none;
+  background: var(--s3); position: relative;
+  border: 1px solid var(--line-2);
+  transition: background var(--t) var(--e), border-color var(--t) var(--e);
+}
+/* Anahtarin dokunma alani da 44px olmali. */
+.toggle::before {
+  content: '';
+  position: absolute; top: 50%; left: 50%;
+  width: 56px; height: 44px;
+  transform: translate(-50%, -50%);
+}
+.toggle::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--fg-2);
+  transition: transform var(--t) var(--e), background var(--t) var(--e);
+}
+.toggle.on { background: var(--fg); border-color: transparent; }
+.toggle.on::after { transform: translateX(17px); background: #0A0A0C; }
+
+.codebox {
+  display: flex; align-items: center; gap: var(--sp2);
+  font-family: var(--mono); font-size: var(--t2);
+  background: var(--bg); border: 1px solid var(--line);
+  border-radius: var(--r1);
+  padding: var(--sp2) var(--sp3); margin-top: var(--sp2);
+  word-break: break-all;
+}
+/* Hata kutusu birden fazla satir tasiyabiliyor (Spotify mesaji + uc adresi). */
+.codebox span { flex: 1; color: var(--fg-2); white-space: pre-wrap; }
+
+/* ===========================================================================
+   Istatistik / rutbe / skor tablosu
+   ======================================================================== */
+
+.rankcard {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  padding: var(--sp3);
+  margin-bottom: var(--sp4);
+  background: var(--s1);
+}
+.rankhead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp3); }
+.rankname { font-size: var(--t5); font-weight: 600; letter-spacing: -.02em; }
+.rankscore { font-family: var(--mono); font-size: var(--t2); color: var(--acc); margin-top: 2px; }
+.rankbest { text-align: right; }
+.rankbest .k { display: block; font-size: var(--t1); text-transform: uppercase; letter-spacing: .08em; color: var(--fg-3); }
+.rankbest .v { font-family: var(--mono); font-size: var(--t4); font-weight: 600; }
+/* Vurgu rengi diszipline edildi: turuncu SES ve PUAN icin ayrildi.
+   Rutbe cubugu, dagilim cubuklari ve toggle notr beyaza dondu - her yerde
+   olan bir vurgu rengi vurgu olmaktan cikiyor. */
+.rankbar { height: 3px; border-radius: 2px; background: var(--s3); margin-top: var(--sp3); overflow: hidden; }
+.rankbar i { display: block; height: 100%; background: var(--fg-2); transition: width 600ms var(--e-out); }
+.ranknext { font-size: var(--t1); color: var(--fg-3); margin-top: 6px; }
+
+.statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; margin-bottom: var(--sp5); }
+.statbox { text-align: center; padding: var(--sp3) var(--sp1); background: var(--s1); }
+.statbox .v { font-size: var(--t5); font-weight: 600; letter-spacing: -.03em; line-height: 1.1; }
+.statbox .k { font-size: var(--t1); color: var(--fg-3); margin-top: 3px; }
+
+.dist { display: flex; flex-direction: column; gap: var(--sp1); }
+.distrow { display: flex; align-items: center; gap: var(--sp2); font-size: var(--t2); }
+.distrow .lbl { width: 38px; color: var(--fg-3); flex: none; font-family: var(--mono); font-size: var(--t1); }
+.distrow .bar { flex: 1; height: 20px; border-radius: var(--r1); background: var(--s2); overflow: hidden; }
+.distrow .fill {
+  height: 100%; border-radius: var(--r1); background: var(--s3);
+  display: flex; align-items: center; justify-content: flex-end;
+  padding-right: 6px; font-size: var(--t1); font-weight: 600; color: var(--fg-2); min-width: 22px;
+  transition: width 500ms var(--e-out);
+}
+.distrow:not(.fail) .fill { background: var(--fg-2); color: #0A0A0C; }
+.distrow.fail .fill { background: var(--s3); color: var(--fg-3); }
+
+/* --------------------------- skor tablosu --------------------------- */
+
+.lb { margin-top: var(--sp4); }
+.lbrow {
+  display: flex; align-items: center; gap: var(--sp3);
+  padding: var(--sp2) var(--sp2);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r1);
+}
+.lbrow:last-child { border-bottom: none; }
+.lbrow.me { background: var(--s2); box-shadow: inset 2px 0 0 var(--fg); }
+.lbr {
+  width: 26px; flex: none; text-align: right;
+  font-family: var(--mono); font-size: var(--t2); color: var(--fg-3);
+}
+.lbr .medal { font-weight: 700; color: var(--fg-2); }
+.lbr .medal.m1 { color: var(--fg); }
+.lbn { flex: 1; min-width: 0; }
+.lbname { font-size: var(--t3); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbmeta { font-size: var(--t2); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbs { font-family: var(--mono); font-size: var(--t4); font-weight: 600; flex: none; }
+.lbsep { text-align: center; color: var(--fg-3); padding: var(--sp1) 0; letter-spacing: .2em; }
+
+/* ------------------------------- teshis ------------------------------- */
+
+.diag { margin-top: var(--sp4); display: flex; flex-direction: column; }
+.diagrow {
+  display: flex; gap: var(--sp3); align-items: flex-start;
+  padding: var(--sp2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.diagrow:last-child { border-bottom: none; }
+.diagrow .dmark {
+  width: 20px; height: 20px; flex: none;
+  display: grid; place-items: center; border-radius: 50%;
+  margin-top: 1px;
+}
+.diagrow.ok .dmark { color: var(--ok); background: rgba(76, 195, 138, .12); }
+.diagrow.bad .dmark { color: var(--bad); background: rgba(229, 72, 77, .12); }
+.diagrow .dbody { flex: 1; min-width: 0; }
+.diagrow .dname { font-size: var(--t3); font-family: var(--mono); }
+.diagrow .dmsg { font-size: var(--t2); color: var(--fg-3); margin-top: 2px; word-break: break-word; }
+.diagrow.bad .dmsg { color: #F0A0A2; }
+
+/* ===========================================================================
+   Bildirim
+   ======================================================================== */
+
+.toasts {
+  position: fixed; left: 50%; bottom: var(--sp5); transform: translateX(-50%);
+  z-index: 200; display: flex; flex-direction: column; gap: var(--sp2); align-items: center;
+  pointer-events: none; width: min(420px, calc(100% - 32px));
+}
+.toast {
+  background: var(--s3);
+  border: 1px solid var(--line-2);
+  padding: var(--sp2) var(--sp4);
+  border-radius: var(--r2);
+  font-size: var(--t3);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  animation: toastIn 200ms var(--e-out);
+  max-width: 100%;
+}
+.toast.err { border-color: rgba(229, 72, 77, .4); color: #FFC9CB; }
+.toast.ok { border-color: rgba(76, 195, 138, .4); color: #B7ECD1; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ===========================================================================
+   Yardimci
+   ======================================================================== */
+
+.center { text-align: center; }
+.muted { color: var(--fg-2); }
+.faint { color: var(--fg-3); }
+.tiny { font-size: var(--t2); }
+.mt { margin-top: var(--sp3); }
+.mt-lg { margin-top: var(--sp5); }
+.mb { margin-bottom: var(--sp3); }
+.spacer { flex: 1; min-height: var(--sp3); }
+.hidden { display: none !important; }
+.scroll-list { max-height: 54dvh; overflow-y: auto; overscroll-behavior: contain; }
+
+.spinner {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid var(--line-2); border-top-color: var(--fg-2);
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-state {
+  display: grid; place-items: center; gap: var(--sp3);
+  padding: var(--sp8) 0; color: var(--fg-3); font-size: var(--t3);
+}
+
+.empty-state { text-align: center; padding: var(--sp7) var(--sp4); color: var(--fg-3); font-size: var(--t3); }
+.empty-state .es-title { font-size: var(--t5); font-weight: 600; color: var(--fg); letter-spacing: -.02em; }
+.empty-state .es-sub { margin-top: var(--sp2); font-size: var(--t3); color: var(--fg-3); }
+
+.divider { height: 1px; background: var(--line); margin: var(--sp5) 0; }
+.footnote { text-align: center; font-size: var(--t2); color: var(--fg-3); margin-top: var(--sp5); line-height: 1.7; }
+
+.lobby-art {
+  width: 104px; height: 104px; border-radius: var(--r2); object-fit: cover;
+  border: 1px solid var(--line);
+  animation: coverIn 360ms var(--e-out);
+}
+
+@media (max-width: 420px) {
+  .app { padding: var(--sp4) var(--sp3) var(--sp6); }
+  .playbtn { width: 54px; height: 54px; }
+  .cliplen { font-size: var(--t5); }
+  .sgrid { grid-template-columns: 1fr; }
+  .runscore .rsn { font-size: var(--t7); }
+  .wave { height: 118px; }
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "packs": [
+    { "id": "turkce-pop",   "name": "Türkçe Pop",            "nameEn": "Turkish Pop",        "emoji": "🎤", "count": 79 },
+    { "id": "turkce-rap",   "name": "Türkçe Rap",            "nameEn": "Turkish Rap",        "emoji": "🔥", "count": 62 },
+    { "id": "turkce-rock",  "name": "Türkçe Rock & Anadolu", "nameEn": "Turkish Rock",       "emoji": "🎸", "count": 74 },
+    { "id": "global-2020s", "name": "2020'ler Global",       "nameEn": "2020s Global Hits",  "emoji": "✨", "count": 70 },
+    { "id": "global-2010s", "name": "2010'lar Global",       "nameEn": "2010s Global Hits",  "emoji": "📱", "count": 76 },
+    { "id": "global-2000s", "name": "2000'ler Global",       "nameEn": "2000s Global Hits",  "emoji": "💿", "count": 72 },
+    { "id": "hits-90s",     "name": "90'lar",                "nameEn": "The 90s",            "emoji": "📼", "count": 70 },
+    { "id": "rock-classics","name": "Rock Klasikleri",       "nameEn": "Classic Rock",       "emoji": "🤘", "count": 70 },
+    { "id": "hiphop",       "name": "Hip-Hop",               "nameEn": "Hip-Hop",            "emoji": "🎧", "count": 66 }
+  ]
+}

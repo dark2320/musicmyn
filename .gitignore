@@ -1,0 +1,13 @@
+node_modules/
+
+# Yerel calisma verisi - yayina gitmemeli
+.cache/
+.data/
+*.corrupt
+*.tmp
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
