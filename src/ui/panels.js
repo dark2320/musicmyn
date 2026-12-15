@@ -10,6 +10,7 @@ import * as auth from '../sources/spotifyAuth.js';
 import * as sp from '../sources/spotifyApi.js';
 import * as store from '../lib/store.js';
 import { clearPreviewCache } from '../sources/resolver.js';
+import { clearGenreCache } from '../sources/genres.js';
 import * as stats from '../game/stats.js';
 import { player } from '../audio/player.js';
 import { fmtClip } from '../lib/text.js';
@@ -209,7 +210,10 @@ export function openSettings(onChanged) {
     body.appendChild(h('div.divider'));
     const cacheBtn = h('button.btn.block', { type: 'button' }, icon('refresh', 16), t('clearCache'));
     cacheBtn.addEventListener('click', () => {
+      // Her iki onbellegin de BELLEK ICI kopyasi var; yalnizca localStorage'i
+      // silmek yetmez - sonraki yazma eski veriyi geri yazar ve temizlik tutmaz.
       clearPreviewCache();
+      clearGenreCache();
       store.purgePrefix('cache:');
       toast(t('clearCache') + ' ✓', 'ok');
     });

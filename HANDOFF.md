@@ -53,14 +53,49 @@ Tahmin değil, ölçüm. Belgelerde yazana güvenme.
 |---|---|
 | `/playlists/{id}/tracks` | **403 Forbidden — KAPATILDI, `/items` ile değiştirildi** |
 | `/albums?ids=` (toplu) | **403 Forbidden — tamamen kapalı** |
+| `/artists?ids=` (toplu) | **403 Forbidden — tamamen kapalı** (2026-08-17 ölçümü) |
 | `/artists/{id}/top-tracks` | **403 Forbidden — tamamen kapalı** |
 | `/artists/{id}/related-artists` | **403 Forbidden — tamamen kapalı** |
+| `/me/player/recently-played` | **403 Insufficient client scope** — `user-read-recently-played` izin listemizde yok |
 | `/playlists/{id}` | ✓ çalışıyor (meta her zaman, parçalar izne bağlı) |
 | `/playlists/{id}/items` | ✓ **kendi listelerinin hepsinde**, başkalarınınkinin ~%20'sinde |
 | `/albums/{id}` (tekil) | ✓ çalışıyor, parçaları inline döner |
-| `/artists/{id}` | ✓ çalışıyor |
+| `/artists/{id}` | ✓ çalışıyor **ama gövdesi budandı — aşağıya bak** |
 | `/search` | ✓ çalışıyor (limit ≤ 10, limit+offset ≤ 1000) |
 | Tüm `/me/*` | ✓ çalışıyor |
+
+#### ⚠️ 2026-08-17: Spotify `genres`, `popularity` ve `followers` alanlarını KALDIRDI
+
+Bu, tablodaki 403'lerden daha sinsi bir kayıp: uçlar `200 OK` dönüyor, alan sessizce yok.
+
+**Sanatçı nesnesinin tamamı artık bu** (`/artists/{id}`, `/me/top/artists`,
+`/me/following`, `/search?type=artist` — hepsinde aynı):
+
+```json
+{ "external_urls": {...}, "href": "...", "id": "...", "images": [...],
+  "name": "Drake", "type": "artist", "uri": "..." }
+```
+
+`genres` **yok**, `popularity` **yok**, `followers` **yok**. Toplu `/artists?ids=` de 403,
+yani hiçbir yoldan alınamıyor.
+
+**Parça nesnesinde de `popularity` yok.** Dönen alanlar: `album, artists, disc_number,
+duration_ms, explicit, external_ids, external_urls, href, id, is_local, is_playable,
+name, track_number, type, uri`.
+
+Sonuçları:
+
+1. **Tür bilgisi Spotify'dan alınamıyor.** "Albümünü Yap" modu bu yüzden türü
+   iTunes'dan çekiyor (bkz. §14).
+2. **`normalizeTrack`'teki `popularity` artık pratikte HER ZAMAN 45'tir.** Alan duruyor
+   çünkü `dedupeTracks` ve `scoring.js` okuyor, ama **popülerlik sinyali değil.**
+   → `scoring.js`'deki **zorluk çarpanı bu yüzden artık sabit** (§13'te açık iş).
+3. `searchArtists()` ve `followedArtists()` içindeki `genres`/`followers` eşlemeleri
+   ölü kod; arayüz boş değer geldiğinde zaten hiç göstermiyor.
+
+Hâlâ duran ve güvenilebilecek nesnel sinyaller: `duration_ms`, `explicit`,
+`track_number`, `album.total_tracks`, `album.album_type`, `album.release_date`
+(+ `release_date_precision`) ve `/me/tracks` satırındaki **`added_at`**.
 
 #### Çalma listesi modeli değişti — 403'ün ASIL sebebi buydu
 
@@ -176,6 +211,7 @@ musicmyn/
     │   ├── spotifyAuth.js OAuth PKCE (secret yok)
     │   ├── spotifyApi.js  Web API istemcisi + havuz kurucuları + diagnose()
     │   ├── resolver.js    Şarkı → 30sn önizleme eşleştirme (iTunes, sonra Deezer)
+    │   ├── genres.js      Sanatçı → tür (iTunes). Spotify türü kaldırdı, bkz. §14
     │   ├── packs.js       Hazır paket yükleyici
     │   └── leaderboard.js Skor gönderme/çekme istemcisi
     ├── audio/
@@ -186,11 +222,13 @@ musicmyn/
     ├── game/
     │   ├── game.js        Durum makinesi + Bag (tekrarsız havuz) + run yönetimi
     │   ├── scoring.js     Puanlama (taban + 7 çarpan) + rütbeler
+    │   ├── album.js       "Albümünü Yap": round kataloğu, yay planlayıcı, profil (§14)
     │   └── stats.js       Kalıcı istatistikler
     └── ui/
         ├── app.js         Ekran yönlendirici + ctx nesnesi
         ├── home.js        Kaynak seçimi → havuz tarayıcıları → lobi
         ├── play.js        Oyun ekranı, dalga formu, sonuç, run özeti
+        ├── album.js       "Albümünü Yap" ekranları: kaynak → tarama → carousel → albüm kartı
         ├── searchBox.js   Tahmin arama kutusu
         ├── panels.js      Ayarlar / İstatistik / Skor tablosu / Teşhis pencereleri
         └── overlay.js     toast(), modal(), confirmDialog()
@@ -511,3 +549,123 @@ Object.keys(localStorage).filter(k=>/musicmyn:(stats|bag|dead|lastPool)/.test(k)
    `index.json`'daki `count` alanını güncellemeyi unutma).
 5. Mobil dokunma hedefleri gözden geçirilmedi (44px kuralı).
 6. Klavye erişilebilirliği kısmen var (`:focus-visible` halkaları), tam denetim yapılmadı.
+7. **`scoring.js` zorluk çarpanı artık ölü** — Spotify `popularity`'yi kaldırdı (§2.1),
+   değer her şarkıda sabit 45 geliyor. Ya çarpan kaldırılmalı ya da popülerliğin yerine
+   başka bir zorluk sinyali konmalı. Bu, "Albümünü Yap" işiyle birlikte **ölçülerek**
+   bulundu, tahmin değil.
+
+---
+
+## 14. "Albümünü Yap" modu
+
+10 roundluk **küratörlük** modu (tahmin oyunu DEĞİL). Her round bir konu başlığı verir,
+kullanıcının kendi Spotify havuzundan o başlığa uyan 5 aday yatay bir **carousel**'de
+adları/sanatçıları/kapaklarıyla açık gelir, kullanıcı birini seçer. 10 round = 10 parçalık
+albüm + kapak mozaiği + karakter profili. Çıktı uygulama içinde kalır (Spotify'a liste
+yazmaz — yeni izin ve yeniden yetkilendirme gerektirmemesi için bilinçli karar).
+
+Giriş: ana ekranda **Albüm stüdyosu** bölümü. `ctx.go('album')` → `ui/album.js`.
+
+### 14.1 Tür bilgisi Spotify'dan GELMİYOR — iTunes'dan geliyor
+
+Modun tür roundları (Rap, R&B, Tür harmanı) tür ister; Spotify `genres`'i kaldırdı (§2.1).
+Çözüm: sunucudaki yeni **`/api/genre?artist=Ad`** ucu → iTunes `entity=musicArtist` →
+`primaryGenreName`. Kalıcı olarak `.cache/lookup.json`'a yazılır (`ag:` önekiyle).
+
+**Sanatçı bazlı, şarkı bazlı değil** — ölçüldü, hem daha isabetli hem daha az istek:
+
+| Sorgu | Şarkı aramasıyla | Sanatçı aramasıyla |
+|---|---|---|
+| Travis Scott – SICKO MODE | Dubstep ✗ (karaoke/remix eşleşti) | Hip-Hop/Rap ✓ |
+| Ezhel – Geceler | R&B/Soul ✗ | Hip-Hop/Rap ✓ |
+
+Ayrıca sanatçı başına tek istek: 500 şarkılık havuz ~180 sanatçı eder.
+
+**Deezer denendi ve REDDEDİLDİ:** sanatçı başına 3 istek (arama → top → albüm) ve daha
+isabetsiz (Tarkan → "Arap müziği", Ezhel → "Reggae"). Yanlış tür, yanlış şarkıyı Rap
+rounduna koyar. iTunes tek kaynak.
+
+### 14.2 ⚠️ iTunes KISITLIYOR: 403 + boş gövde
+
+Yoğun kullanımdan sonra iTunes `403` ve **boş gövde** döner, `Retry-After` yok.
+Bu, "böyle bir sanatçı yok" DEĞİL "bizi kıstılar" demektir ve **ikisini karıştırmak
+felakettir**: istemci 90 isteği boşa harcar ve kullanıcının tüm türlerini boş işaretler.
+
+Savunmalar:
+- `/api/genre` 403/429'da `throttled: true` döner ve **asla önbelleklemez**.
+- `genres.js` `THROTTLED` sembolü döner, onbelleğe **hiç yazmaz** (yoksa bir kötü dakika
+  kütüphaneyi aylarca tursuz bırakır).
+- `indexGenres` üst üste 4 kısıtlama görünce **taramayı keser** (canlı doğrulandı: 90 istek
+  yerine 1.6 saniyede kesildi) ve `throttled: true` döner; arayüz kullanıcıya söyler.
+- `MAX_SCAN_ARTISTS = 90`. Önbellek kalıcı olduğu için kapsama **oturumlar arası birikir**:
+  ikinci albüm 90 YENİ sanatçı tarar.
+
+### 14.3 Roundlar hangi sinyallere dayanıyor
+
+`popularity` ve `genres` gittiği için roundlar yalnızca §2.1'de "hâlâ duran" diye sayılan
+alanlara dayanıyor. Roundlar **iki cinse ayrılmış ve bu ayrım bilinçli:**
+
+- **Süzgeçli round** — gerçek bir sinyale dayanır: Açılış (`trackNo===1`), Kapanış
+  (`trackNo===albumTracks`), Ara nefes (süre ≤165sn), Konuk (`artists.length≥2`),
+  Zaman kapsülü (yıl < medyan−6), Yeni kan (`added_at` < 150 gün), Derin kesit
+  (albüm ortası, `albumType==='album'`), tür roundları, Tür harmanı (albümde olmayan tür).
+- **Açık round** — süzgeç YOK, yalnızca kullanıcıya sorulan küratöryel bir soru: Zirve,
+  En sakin an, Gece sürüşü, Hep birlikte, Sana ait. Uygulama hangi şarkının "sakin"
+  olduğunu **bilmiyor ve bildiğini iddia etmiyor** (Audio Features Kasım 2024'te kapandı).
+  Uydurma bir enerji puanı hesaplamak yerine dürüstçe soruyor.
+
+Aday seçimi: uygun olanlar puanlanır → en iyi 42 alınır → **içinden tohumlanmış rastgele 5**.
+Böylece adaylar hem konuya uygun hem de her seferinde farklı. "Başka 5 tane" tohumu ilerletir.
+
+### 14.4 Round yayı kütüphaneye UYARLI — ve bu test edildi
+
+`ARC` sabiti 10 yuvanın tercih zincirini tutar. Tür yuvaları kullanıcının **en büyük
+türlerinden** doldurulur (rap dinleyene Rap roundu). Bir başlık için yeterli aday yoksa
+yuva zincirdeki sonrakine düşer.
+
+**1. ve 10. yuva YAPISAL:** aday azlığı Açılış/Kapanış başlığını düşürmez, süzgeç
+genişletilir ama başlık kalır — yoksa "albüm dizmek" hissi bozulur.
+
+Sentetik 6 uç senaryoda (tek türlü / tür verisi hiç yok / hepsi aynı yıl+single / 40 birbirinin
+aynı şarkı / tam 40 şarkı sınırı / zengin) × 5 tohumla doğrulandı:
+**her zaman 10 round, hiç boş round yok, hiç tekrar eden parça yok, Açılış ve Kapanış her
+zaman yerinde.**
+
+> **Bu testi silme.** İlk sürümde zincirler sığdı ve tek türlü havuzda **4**, tür verisi
+> olmayan havuzda **6** round "Serbest"e düşüyordu — modun vaat ettiği albüm yayını
+> kayboluyordu. Zincirleri kısaltırsan o hata geri gelir.
+
+### 14.5 Tasarım
+
+Yeni renk/yarıçap **getirilmedi**; aynı nötr rampa ve `--sp/--r/--t` ölçekleri.
+Vurgu rengi (turuncu) bu ekranlarda **yalnızca çalan kartın çal düğmesinde** —
+§7'deki "vurgu = ses/puan" kuralı korundu (ölçüldü: round ekranında hiçbir şey çalmazken
+sayfada turuncu YOK). Albüm sırtı, round sayacı ve profil kartları nötr.
+Tüm dokunma hedefleri ≥44px; "Albüme al" düğmesi `.btn`in 42px'i yerine **tam 44px**.
+
+### 14.6 Kalıcılık
+
+- `album:history` — en fazla 24 albüm, parçalar ince kopya (gösterilecek alanlar + round bilgisi)
+- `album:draft` — yarım albüm; sayfa yenilenince kaldığı yerden devam eder (canlı doğrulandı:
+  3 seçim korundu, Round 4/10'dan devam, **871ms** çünkü tür önbelleği sıcak)
+- `cache:artistGenres` — TEK anahtarda harita (600 sanatçı = 600 anahtar olmasın diye),
+  en fazla 3000 kayıt, 6 ay TTL. Ölçüldü: 72 sanatçı ≈ 4KB.
+
+---
+
+## 15. 2026-12-15 — "Şarkının başından" düzeltmesi + Render güncellemesi
+
+**Sorun (kullanıcı):** "Şarkının başından" modu çalışmıyor, canlı site eski sürüm gibi.
+
+**Kök nedenler:**
+1. **Spotify motoru** (`src/audio/spotifyEngine.js` `playClip`): `startMs = 0` iken hazırlık
+   payı (LEAD_MS) koyacak yer yok; ses kapalı `resume()` → ilk durum nesnesi gelene kadar
+   parça 100–400 ms sessizce çalıyor, `delay` negatif çıkıp kapı geç açılıyordu. 0.1 sn
+   klipte şarkının başı hiç duyulmuyordu. **Düzeltme:** `base === 0 && startMs === 0`
+   ise sesi `resume()`'dan ÖNCE aç (`preOpen`), kapanışı `epoch0 + durMs`'e göre zamanla.
+   ⚠️ Gerçek Premium hesabıyla CANLI DOĞRULANMADI (kullanıcının girişi gerekir).
+2. **Önizleme motoru**: iTunes/Deezer önizlemeleri şarkının ortasından kesilmiş; gerçek
+   başlangıç sesi elde yok (çözümsüz, Spotify kısıtı). **Düzeltme:** oyun başına bir kez
+   `startNeedsFull` uyarısı (`src/ui/play.js` onRound). Yerelde doğrulandı.
+3. **Canlı site eskiydi**: 9 Ağustos commit'inden sonraki her şey (Albümünü Yap, tür
+   uçları `/api/genre`) commit'lenmemişti. Hepsi commit'lenip `main`'e push edildi.

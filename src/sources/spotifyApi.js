@@ -343,6 +343,10 @@ export function normalizeTrack(t, albumFallback) {
     ? (album.images.find((i) => i.width && i.width <= 400) || album.images[album.images.length - 1] || album.images[0]).url
     : null;
   const artists = (t.artists || []).map((a) => a.name).filter(Boolean);
+  // Yayin yili. `release_date_precision` "year" olabilir ("1998"), o yuzden
+  // Date.parse degil ilk dort haneyi aliyoruz.
+  const rd = String((album && album.release_date) || '');
+  const year = /^\d{4}/.test(rd) ? Number(rd.slice(0, 4)) : null;
   return {
     id: t.id,
     uri: t.uri || `spotify:track:${t.id}`,
@@ -352,10 +356,25 @@ export function normalizeTrack(t, albumFallback) {
     album: (album && album.name) || '',
     art,
     durationMs: t.duration_ms || 0,
+    // OLCULDU 2026-08-17: Spotify `popularity` alanini parca nesnesinden de
+    // kaldirdi (sanatcidan `genres`/`followers`/`popularity` ile birlikte).
+    // Yani bu deger artik pratikte HER ZAMAN 45. Alani kaldirmiyoruz cunku
+    // dedupeTracks ve scoring.js okuyor; ama "populerlik sinyali" saymayin.
     popularity: typeof t.popularity === 'number' ? t.popularity : 45,
     isrc: (t.external_ids && t.external_ids.isrc) || null,
     spotifyUrl: (t.external_urls && t.external_urls.spotify) || `https://open.spotify.com/track/${t.id}`,
     source: 'spotify',
+
+    /* --- "Albumunu Yap" modunun kullandigi alanlar ---
+       Hepsi bugun olculdu ve HALA doniyor. Bunlar popularity/genres gidince
+       elimizde kalan tek nesnel sinyaller: albumun kacinci parcasi (intro/
+       kapanis roundlari), yayin yili (zaman kapsulu), sure (ara nefes),
+       album turu (derin kesit) ve konuk sanatci sayisi. */
+    year,
+    trackNo: t.track_number || null,
+    albumTracks: (album && album.total_tracks) || null,
+    albumType: (album && album.album_type) || null,
+    explicit: !!t.explicit,
   };
 }
 
@@ -381,13 +400,32 @@ export async function me() {
 
 /* ---------------------------- havuzlar ---------------------------- */
 
-export async function likedSongs(onProgress) {
+/**
+ * @param {Function} [onProgress]
+ * @param {number} [max] Ust sinir. Begenilenler 3000+ olabiliyor (kullanicida
+ *   3101 = 62 sayfa ≈ 8 saniye). Oyun icin hepsi gerekli, ama "Albumunu Yap"
+ *   modu 10 parca seciyor; orada sinir koyuyoruz. `/me/tracks` yeniden eskiye
+ *   siralandigi icin kirpilan kisim en eski kayitlardir.
+ */
+export async function likedSongs(onProgress, max = 5000) {
   const items = await paginate('/me/tracks', {
     params: { market: market() },
     limit: 50,
+    max,
     onProgress,
   });
-  return dedupeTracks(items.map((i) => normalizeTrack(i && i.track)).filter(Boolean));
+  // `added_at` PARCADA degil kayit satirinda duruyor. "Albumunu Yap"in
+  // "yeni kan" roundu bunu kullaniyor (Spotify /me/player/recently-played'i
+  // izin listemizde olmadigi icin 403 veriyor; kutuphaneye ekleme tarihi
+  // elimizdeki en iyi "son donem" sinyali).
+  return dedupeTracks(items.map((i) => {
+    const n = normalizeTrack(i && i.track);
+    if (n && i && i.added_at) {
+      const ms = Date.parse(i.added_at);
+      if (Number.isFinite(ms)) n.addedAt = ms;
+    }
+    return n;
+  }).filter(Boolean));
 }
 
 /**

@@ -232,11 +232,22 @@ export class SpotifyEngine {
     const base = Math.max(0, startMs >= 500 ? startMs - LEAD_MS : 0);
     const vol = this.volume;
 
+    // Sarkinin EN BASI (startMs < 1 sn): hazirlik payi koyacak yer yok, cunku
+    // 0'in oncesi yok. Eskiden burada da sesi kapali baslatip kapiyi epoch0'a
+    // gore aciyorduk; ama resume -> ilk durum nesnesi gelene kadar parca
+    // 100-400ms SESSIZCE calmis oluyordu ve delay negatif cikip kapi gec
+    // aciliyordu. 0.1 sn'lik klipte sarkinin basi hic duyulmuyordu ("Sarkinin
+    // basindan" modu fiilen calismiyordu). Cozum: duraklatilmis konum zaten
+    // hedefte oldugu icin sesi resume'dan ONCE ac - ilk cikan ornek hedefin
+    // kendisi olur; kapanisi da epoch0'a gore zamanla.
+    const preOpen = base === 0 && startMs === 0;
+
     await this.player.setVolume(0).catch(() => {});
     const st = await this._state();
     if (!st || Math.abs((st.position || 0) - base) > 60) {
       await this.player.seek(base).catch(() => {});
     }
+    if (preOpen) await this.player.setVolume(vol).catch(() => {});
     await this.player.resume();
 
     return new Promise((resolve) => {
@@ -263,6 +274,13 @@ export class SpotifyEngine {
 
       this._lockTimeline(base).then((epoch0) => {
         if (finished) return;
+        if (preOpen) {
+          // Ses zaten acik; sadece kapanisi gercek zamana bagla.
+          if (epoch0 === null) { this._at(durMs, finish); return; }
+          const left = (epoch0 + durMs) - Date.now();
+          this._at(Math.max(0, Math.min(left, durMs + 600)), finish);
+          return;
+        }
         // Zaman referansi alinamadiysa (durum gelmedi) hemen ac; duyulan sure
         // yine tam olur, sadece klibin basladigi nokta biraz kayar.
         if (epoch0 === null) { openGate(0); return; }

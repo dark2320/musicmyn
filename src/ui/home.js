@@ -122,6 +122,18 @@ function drawRoot() {
     screen.appendChild(h('div.cards', resume));
   }
 
+  // Albüm studyosu ayri bir MOD, bir "sarki kaynagi" degil - o yuzden kaynak
+  // listesinin icine karismiyor, kendi bolumunde duruyor.
+  screen.appendChild(h('div.label', t('albumModeLabel')));
+  screen.appendChild(h('div.cards',
+    card({
+      ico: 'package', iconClass: 'personal',
+      title: t('albumMode'),
+      desc: connected ? t('albumModeDesc') : t('connectSpotify'),
+      onClick: () => (connected ? ctx.go('album', { resetAlbumView: true }) : startSpotifyLogin()),
+    }),
+  ));
+
   screen.appendChild(h('div.label', t('chooseSource')));
   screen.appendChild(h('div.cards',
     card({

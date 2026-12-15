@@ -3,6 +3,7 @@
 import { h, mount, $ } from '../lib/dom.js';
 import { renderHome } from './home.js';
 import { renderPlay, teardownPlay } from './play.js';
+import { renderAlbum, teardownAlbum } from './album.js';
 import { openSettings, openStats, openLeaderboard } from './panels.js';
 import { Game } from '../game/game.js';
 import { player } from '../audio/player.js';
@@ -16,6 +17,9 @@ let game = null;
 export const ctx = {
   go(name, params) {
     if (screen === 'play' && name !== 'play') { teardownPlay(); game = null; }
+    // Albüm modundan cikarken devam eden tur taramasi ve dinletme durdurulmali;
+    // yoksa arka planda calan bir klip ana ekrana tasiyor.
+    if (screen === 'album' && name !== 'album') teardownAlbum();
     screen = name;
     render(params);
   },
@@ -45,6 +49,7 @@ export const debugState = () => ({ screen, hasGame: !!game });
 export function render(params) {
   if (!root) root = $('#app');
   if (screen === 'play' && game) return renderPlay(root, ctx, game);
+  if (screen === 'album') return renderAlbum(root, { ...ctx, ...(params || {}) });
   return renderHome(root, { ...ctx, ...(params || {}) });
 }
 

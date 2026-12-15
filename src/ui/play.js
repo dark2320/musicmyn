@@ -24,6 +24,7 @@ let revealedAt = 0;
 let loadFailed = false;
 let summary = null;          // run ozeti gosteriliyorsa dolu
 let submitStatus = null;     // skor tablosu gonderim sonucu
+let warnedStartPreview = false; // 'basindan' + onizleme uyarisi oyun basina bir kez
 
 export function renderPlay(container, context, gameInstance) {
   ctx = context;
@@ -32,6 +33,7 @@ export function renderPlay(container, context, gameInstance) {
     detach();
     game = gameInstance;
     summary = null;
+    warnedStartPreview = false;
     attach();
   }
   build();
@@ -148,6 +150,14 @@ function onRound() {
   setArtBackground(null, null);
   if (box) { box.reset(); box.setIndex(game.index); box.setDisabled(false); }
   build();
+  // "Sarkinin basindan" + onizleme motoru: iTunes/Deezer onizlemeleri sarkinin
+  // ortasindan kesildigi icin gercek baslangic sesi elimizde YOK. Sessizce
+  // ortadan calmak yerine oyun basina bir kez durustce soyluyoruz.
+  const r = game && game.round;
+  if (r && r.isPreview && game.clipStart === 'start' && !warnedStartPreview) {
+    warnedStartPreview = true;
+    toast(t('startNeedsFull'), '', 7000);
+  }
   if (settings().autoplayOnLoad) schedulePlay(340);
 }
 function onStage() { build(); schedulePlay(140); }

@@ -339,11 +339,74 @@ async function apiItunes(url, res) {
     preview: r.previewUrl || null,
     art: (r.artworkUrl100 || '').replace('100x100', '400x400') || null,
     year: r.releaseDate ? Number(String(r.releaseDate).slice(0, 4)) : null,
+    // Tur, Spotify'in KAPATTIGI tek veri (sanatci nesnesinden `genres` alani
+    // tamamen kaldirildi - 2026-08'de olculdu). iTunes bunu bedavaya veriyor
+    // ve zaten bu cagriyi onizleme icin yapiyoruz; alani dusurmek kayipti.
+    genre: r.primaryGenreName || null,
   })).filter((r) => r.preview);
 
   lookupCache.set(key, results);
   cacheDirty = true;
   sendJson(res, 200, { results });
+}
+
+/**
+ * Sanatci turu - "Albumunu Yap" modunun tur roundlari icin.
+ *
+ * NEDEN AYRI BIR UC: Spotify'in sanatci nesnesinden `genres` alani tamamen
+ * kaldirildi (2026-08 olcumu: /artists/{id} bile yalnizca id/name/images/uri
+ * donuyor, toplu /artists?ids= ise 403). Yani tur bilgisi Spotify'dan hicbir
+ * sekilde alinamiyor.
+ *
+ * iTunes'un `entity=musicArtist` aramasi sanatci basina TEK cagriyla
+ * `primaryGenreName` veriyor ve olculdu ki sarki bazli aramadan daha isabetli:
+ * "SICKO MODE" sarki aramasi Dubstep (karaoke/remix eslesmesi), sanatci aramasi
+ * Hip-Hop/Rap doner. Ezhel'de de ayni fark var.
+ *
+ * Sonuc kalici onbellege yaziliyor (turler degismez), yani ikinci istek 0 ag.
+ */
+async function apiGenre(url, res) {
+  const artist = (url.searchParams.get('artist') || '').trim();
+  if (!artist) return sendJson(res, 400, { error: 'artist gerekli' });
+  const key = `ag:${artist.toLowerCase()}`;
+  if (lookupCache.has(key)) return sendJson(res, 200, { cached: true, ...lookupCache.get(key) });
+
+  const api = `https://itunes.apple.com/search?term=${encodeURIComponent(artist)}` +
+    `&entity=musicArtist&limit=5`;
+  const out = await fetchJson(api);
+
+  /* Basarisizligi ONBELLEKLEMIYORUZ: gecici bir hata sanatciyi kalici olarak
+   * "tursuz" isaretlerse o sanatci bir daha hic tur roundlarina giremez.
+   *
+   * OLCULDU 2026-08-17: iTunes yogun kullanimdan sonra **403 + BOS GOVDE**
+   * donduruyor (Retry-After yok). Yani 403 burada "boyle bir sanatci yok"
+   * DEGIL "bizi kistiler" demek. Ikisini karistirmak felaket olurdu: istemci
+   * 90 istegi bosa harcayip kullanicinin tum turlerini bos isaretlerdi.
+   * `throttled` bayragi istemciye taramayi HEMEN kesmesini soyluyor. */
+  if (!out.ok) {
+    const throttled = out.status === 403 || out.status === 429;
+    return sendJson(res, 200, {
+      artist, genre: null, throttled,
+      status: out.status || 0,
+      error: out.error || (throttled ? 'iTunes kisitlamasi' : ''),
+    });
+  }
+
+  const items = out.data.results || [];
+  // Tam ad eslesmesini tercih et: "Drake" aramasi "Drake Bell" de dondurebilir.
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const want = norm(artist);
+  const exact = items.find((r) => norm(r.artistName) === want);
+  const best = exact || items[0] || null;
+
+  const value = {
+    artist,
+    genre: (best && best.primaryGenreName) || null,
+    matched: (best && best.artistName) || null,
+    exact: !!exact,
+  };
+  if (value.genre) { lookupCache.set(key, value); cacheDirty = true; }
+  sendJson(res, 200, value);
 }
 
 /** Deezer arama - iTunes bulamazsa ikinci sans. Yine 30sn onizleme. */
@@ -465,6 +528,7 @@ const server = createServer(async (req, res) => {
     if (p.startsWith('/api/dev/') && await devBridge(p, url, req, res, sendJson)) return;
     if (p === '/api/itunes') return await apiItunes(url, res);
     if (p === '/api/deezer') return await apiDeezer(url, res);
+    if (p === '/api/genre') return await apiGenre(url, res);
     if (p === '/api/audio') return await apiAudio(url, res);
     if (p === '/api/leaderboard') return apiLeaderboard(url, res);
     if (p === '/api/score' && req.method === 'POST') return await apiSubmitScore(req, res);

@@ -1103,6 +1103,342 @@ input[type=range]::-moz-range-thumb {
   animation: coverIn 360ms var(--e-out);
 }
 
+/* ===========================================================================
+   Albumunu Yap
+   ---------------------------------------------------------------------------
+   Bu ekranlar mevcut sistemin ustune YENI RENK ya da yeni yaricap getirmiyor:
+   ayni notr rampa, ayni --sp/--r/--t olcekleri. Vurgu rengi (turuncu) burada
+   YALNIZCA calan kartin cal dugmesinde geciyor - "vurgu = ses/puan" kurali
+   (bkz. §7, 2. eleştiri turu, bulgu 5). Albüm sirti, round sayaci, profil
+   kartlari ve ilerleme cubugu notr beyaz/gri.
+   Tum dokunma hedefleri >= 44px (bkz. §7 bulgu 1).
+   ======================================================================== */
+
+/* --------------------------- kaynak ekrani girisi -------------------------- */
+
+.arintro-t { font-size: var(--t5); font-weight: 600; letter-spacing: -.02em; }
+.arintro-d {
+  margin-top: var(--sp2);
+  font-size: var(--t3);
+  color: var(--fg-3);
+  line-height: 1.6;
+  max-width: 52ch;
+}
+
+/* ------------------------------- hazirlik -------------------------------- */
+
+.arprep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp3);
+  padding: var(--sp7) var(--sp4);
+  text-align: center;
+}
+.arprep-t { font-size: var(--t4); font-weight: 500; font-variant-numeric: tabular-nums; }
+.arprep-d { font-size: var(--t2); color: var(--fg-3); max-width: 40ch; line-height: 1.6; }
+.arprep-bar {
+  width: 100%;
+  max-width: 280px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--s3);
+  overflow: hidden;
+  margin-top: var(--sp2);
+}
+/* Notr: bu bir ilerleme gostergesi, ses degil. */
+.arprep-bar i { display: block; height: 100%; width: 0; background: var(--fg-2); transition: width 240ms var(--e); }
+
+/* ------------------------------ albüm sirti ------------------------------ */
+
+/* 10 yuva. Dolu = kapak, siradaki = beyaz cerceve, bos = ince gri kare.
+   Oyuncunun "kacinci roundda oldugunu" tek bakista gormesi icin. */
+.arspine {
+  display: flex;
+  gap: var(--sp1);
+  align-items: center;
+}
+.arslot {
+  flex: 1;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: var(--r1);
+  border: 1px solid var(--line);
+  background: var(--s1);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.arslot span {
+  font-family: var(--mono);
+  font-size: var(--t1);
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.arslot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.arslot.done { border-color: var(--line-2); }
+.arslot.cur {
+  border-color: var(--fg);
+  background: var(--s3);
+}
+.arslot.cur span { color: var(--fg); font-weight: 600; }
+
+/* ----------------------------- round brifingi ----------------------------- */
+
+.arbrief {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--s1);
+  padding: var(--sp4);
+}
+.arbrief-h { display: flex; gap: var(--sp3); align-items: flex-start; }
+.arbrief-ico {
+  width: 34px; height: 34px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--r1);
+  background: var(--s3);
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+}
+.arbrief-t { font-size: var(--t5); font-weight: 600; letter-spacing: -.022em; line-height: 1.2; }
+.arbrief-d { font-size: var(--t3); color: var(--fg-2); margin-top: var(--sp1); line-height: 1.55; }
+.arbrief-note {
+  margin-top: var(--sp3);
+  padding-top: var(--sp3);
+  border-top: 1px solid var(--line);
+  font-size: var(--t2);
+  color: var(--fg-2);
+}
+.arbrief-note.faint { color: var(--fg-3); }
+
+/* -------------------------------- carousel -------------------------------- */
+
+/* Kenarlara tasiyoruz: kartlarin ekran kenarindan girip cikmasi carousel
+   oldugunu tek bakista anlatir. Negatif margin app dolgusuyla ayni deger. */
+.arcar-wrap {
+  margin-inline: calc(var(--sp4) * -1);
+}
+.arcar {
+  display: flex;
+  gap: var(--sp3);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  padding: var(--sp1) var(--sp4);
+  /* Kaydirma cubugu kartlarin altini kesmesin. */
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.arcar::-webkit-scrollbar { display: none; }
+
+.arcard {
+  flex: 0 0 auto;
+  width: 236px;
+  scroll-snap-align: start;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--s1);
+  padding: var(--sp3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp1);
+  transition: border-color var(--t-fast) var(--e), background var(--t-fast) var(--e);
+}
+.arcard:hover { border-color: var(--line-2); background: var(--s2); }
+
+.arcard-art {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--r1);
+  overflow: hidden;
+  background: var(--s3);
+  margin-bottom: var(--sp2);
+}
+.arcard-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.arcard-art .ph { width: 100%; height: 100%; display: grid; place-items: center; color: var(--fg-3); }
+
+/* Kapaktaki cal dugmesi - albüm modundaki TEK vurgu rengi kullanimi. */
+.arplay {
+  position: absolute;
+  left: var(--sp2);
+  bottom: var(--sp2);
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: rgba(10, 10, 12, .74);
+  border: 1px solid var(--line-2);
+  color: var(--fg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background var(--t-fast) var(--e), color var(--t-fast) var(--e), border-color var(--t-fast) var(--e);
+}
+.arplay svg { margin-left: 1px; }
+.arplay:hover { background: var(--fg); color: #0A0A0C; border-color: transparent; }
+.arplay.on { background: var(--acc); color: #1A0A02; border-color: transparent; }
+.arplay.on svg { margin-left: 0; }
+.arplay.busy { border-color: var(--acc); color: var(--acc); }
+/* Dokunma hedefi 44px (gorsel 34px kaliyor). */
+.arplay::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 44px; height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.arcard-t {
+  font-size: var(--t4);
+  font-weight: 500;
+  line-height: 1.3;
+  /* Iki satira kadar; uc nokta ile kes. Tek satira sikmak uzun sarki
+     adlarinin cogunu okunmaz yapiyordu. */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: calc(1.3em * 2);
+}
+.arcard-a {
+  font-size: var(--t3);
+  color: var(--fg-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.arcard-m {
+  font-size: var(--t2);
+  color: var(--fg-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: var(--sp2);
+}
+/* Ekranin BIRINCIL eylemi bu dugme. `.btn`in varsayilan 42px'i yerine tam
+   44px: WCAG 2.5.5 asgarisi (bkz. §7, bulgu 1 - bir kez daha ayni hataya
+   dusmemek icin acikca yaziliyor). */
+.arcard .btn { margin-top: auto; height: 44px; }
+
+.ardots {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  margin-top: var(--sp3);
+}
+.ardots i {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--line-3);
+  transition: background var(--t-fast) var(--e), transform var(--t-fast) var(--e);
+}
+.ardots i.on { background: var(--fg-2); transform: scale(1.35); }
+
+.aractions { display: flex; gap: var(--sp2); }
+.aractions > .btn { flex: 1; }
+
+/* ------------------------------ bitis ekrani ------------------------------ */
+
+.armosaic {
+  width: 168px; height: 168px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  border-radius: var(--r2);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--s3);
+  animation: coverIn 420ms var(--e-out);
+}
+.armosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.armosaic .ph { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-items: center; color: var(--fg-3); }
+
+.arnamerow { display: flex; gap: var(--sp2); align-items: center; }
+.arnamerow .arname { flex: 1; min-width: 0; }
+.arname { font-size: var(--t5); font-weight: 600; letter-spacing: -.02em; }
+
+/* --------------------------------- tracklist ------------------------------- */
+
+.artracks {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  overflow: hidden;
+  background: var(--s1);
+}
+.artrack {
+  display: flex;
+  align-items: center;
+  gap: var(--sp3);
+  padding: var(--sp2) var(--sp3);
+  border-bottom: 1px solid var(--line);
+}
+.artrack-n {
+  font-family: var(--mono);
+  font-size: var(--t1);
+  color: var(--fg-3);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.artrack-art {
+  width: 32px; height: 32px; flex: none;
+  border-radius: var(--r1);
+  object-fit: cover;
+  background: var(--s3);
+}
+.artrack-art.ph { display: grid; place-items: center; color: var(--fg-3); }
+.artrack-body { flex: 1; min-width: 0; }
+.artrack-t { font-size: var(--t3); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artrack-a { font-size: var(--t2); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artrack-side { flex: none; text-align: right; }
+.artrack-round { font-size: var(--t1); color: var(--fg-3); text-transform: uppercase; letter-spacing: .06em; }
+.artrack-d { font-family: var(--mono); font-size: var(--t2); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+.artracks-foot {
+  padding: var(--sp2) var(--sp3);
+  font-size: var(--t2);
+  color: var(--fg-3);
+  background: var(--s2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------- profil --------------------------------- */
+
+.arprof {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--s1);
+  padding: var(--sp3) var(--sp4) var(--sp4);
+}
+.arprof-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp3);
+  padding: var(--sp2) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t3);
+}
+.arprof-row:last-of-type { border-bottom: none; }
+.arprof-row .k { color: var(--fg-3); flex: none; }
+.arprof-row .v { color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; }
+
+.arprof .k {
+  font-size: var(--t1);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--fg-3);
+}
+.arprof-row .k { font-size: var(--t3); text-transform: none; letter-spacing: normal; }
+
+.arprof-bold { margin-top: var(--sp4); padding-top: var(--sp4); border-top: 1px solid var(--line); }
+.arprof-boldbody { display: flex; gap: var(--sp3); align-items: center; margin-top: var(--sp2); }
+.arprof-boldbody img { width: 40px; height: 40px; border-radius: var(--r1); object-fit: cover; flex: none; background: var(--s3); }
+.arprof-boldt { font-size: var(--t4); font-weight: 500; }
+.arprof-bolda { font-size: var(--t2); color: var(--fg-3); margin-top: 1px; }
+
+.arprof-note { margin-top: var(--sp4); padding-top: var(--sp4); border-top: 1px solid var(--line); }
+.arprof-note p {
+  margin: var(--sp2) 0 0;
+  font-size: var(--t3);
+  color: var(--fg-2);
+  line-height: 1.65;
+}
+
 @media (max-width: 420px) {
   .app { padding: var(--sp4) var(--sp3) var(--sp6); }
   .playbtn { width: 54px; height: 54px; }
@@ -1110,4 +1446,13 @@ input[type=range]::-moz-range-thumb {
   .sgrid { grid-template-columns: 1fr; }
   .runscore .rsn { font-size: var(--t7); }
   .wave { height: 118px; }
+
+  /* Carousel'in tasmasi app dolgusuyla ayni kalmali - mobilde dolgu --sp3. */
+  .arcar-wrap { margin-inline: calc(var(--sp3) * -1); }
+  .arcar { padding-inline: var(--sp3); }
+  /* Tek kart neredeyse tam genislik + sonrakinin ucu gorunsun: carousel
+     oldugu anlasilsin ama kart da okunur kalsin. */
+  .arcard { width: 78%; max-width: 260px; }
+  .armosaic { width: 148px; height: 148px; }
+  .arslot span { font-size: 9px; }
 }
